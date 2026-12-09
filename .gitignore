@@ -1,0 +1,6 @@
+data/raw/
+eval/financebench_subset.jsonl
+__pycache__/
+*.pyc
+.venv/
+.env
