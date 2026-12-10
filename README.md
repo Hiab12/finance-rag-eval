@@ -13,20 +13,45 @@ configurations (chunking, embeddings, hybrid search, reranking) against a baseli
 - 31 SEC 10-K filings, one per company, 9 sectors, 5,424 pages (`data/manifest.csv` lists source, licence and sha256).
 - 77 FinanceBench questions answerable from these filings (CC BY-NC 4.0, downloaded at runtime, not redistributed).
 
+## Pipeline (current baseline)
+| Step | Choice | Why |
+|---|---|---|
+| Parsing | `pymupdf4llm` → Markdown, one record per page | Keeps tables as Markdown and page numbers for citations; parsed in parallel (7 workers, ~52 min) |
+| Chunking | ~1,500 chars, 200 overlap; tables kept whole | A split table loses its headers; chunks never cross pages, so every citation is one exact page |
+| Result | 21,464 chunks (3,144 tables), avg 991 chars | |
+| Embeddings | `BAAI/bge-small-en-v1.5` (384 dims, local CPU) | Free and strong for its size; report name prepended to each chunk so "3M revenue" doesn't match PepsiCo |
+| Vector store | Qdrant (local mode) | Same API as the Docker server; supports hybrid search later |
+| Generation | `openai/gpt-oss-120b` via Groq, temperature 0 | Open-weight model, free tier; numbered sources, answers cite pages, "I don't know" when unsupported |
+
+Example:
+```
+> python src/generation/answer.py "What was 3M's total revenue in 2022?"
+3M's total revenue (net sales) for 2022 was $34,229 million [3][6].
+  [3] 3M_2022_10K, page 60
+  [6] 3M_2022_10K, page 48
+```
+
+Known weakness (to be measured in evaluation): pure vector search ranks exact-figure pages low
+(the 3M income statement came 6th), which motivates hybrid search and reranking.
+
 ## Quick start
 ```bash
 python -m venv .venv
 .venv\Scripts\activate        # Windows (macOS/Linux: source .venv/bin/activate)
 pip install -r requirements.txt
-python scripts/download_corpus.py
+python scripts/download_corpus.py            # 31 10-Ks + FinanceBench questions
+python src/ingest/parse_pdfs.py              # PDF -> Markdown per page
+python src/ingest/chunk.py                   # page -> chunks
+python src/retrieval/build_index.py          # embed into Qdrant (resumable)
+echo GROQ_API_KEY=your_key > .env            # free key from console.groq.com
+python src/generation/answer.py "your question"
 ```
-Expected: `Docs OK: 31/31 | pages: 5424 | FinanceBench questions: 77`
 
 ## Roadmap
 - [x] Corpus selection and download
-- [ ] PDF ingestion and table-aware chunking
-- [ ] Embeddings, vector store, baseline retrieval
-- [ ] Answer generation with page citations
+- [x] PDF ingestion and table-aware chunking
+- [x] Embeddings, vector store, baseline retrieval
+- [x] Answer generation with page citations
 - [ ] Evaluation: FinanceBench + RAGAS, baseline results
 - [ ] Hybrid search and reranking vs baseline
 - [ ] FastAPI backend, Streamlit UI, Docker
@@ -34,14 +59,12 @@ Expected: `Docs OK: 31/31 | pages: 5424 | FinanceBench questions: 77`
 
 ## Repo structure
 ```
-configs/   experiment configs (chunk size, embedding model, retriever)
-data/      manifest.csv (committed), raw/ PDFs (gitignored)
-eval/      questions, evaluation scripts, results
-scripts/   download_corpus.py
-src/rag/   ingest, chunking, retrieval, generation
-api/       FastAPI backend
-ui/        Streamlit app
-tests/     unit tests
+data/             manifest.csv (committed); raw/, processed/, chunks/, qdrant/ (gitignored)
+scripts/          download_corpus.py
+src/ingest/       parse_pdfs.py, chunk.py
+src/retrieval/    build_index.py, search.py
+src/generation/   answer.py
+eval/             questions, evaluation scripts, results (milestone 5)
 ```
 
 ## Licence
