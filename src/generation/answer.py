@@ -36,7 +36,7 @@ def build_prompt(query: str, chunks: list[dict]) -> str:
 
 
 def generate(query: str, chunks: list[dict], llm: str) -> str:
-    resp = Groq().chat.completions.create(
+    resp = Groq(max_retries=10).chat.completions.create(
         model=llm,
         messages=[
             {"role": "system", "content": SYSTEM},

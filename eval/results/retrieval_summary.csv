@@ -1,0 +1,2 @@
+name,n,hit@1,hit@3,hit@5,hit@10,hit@20,mrr,doc_hit@5,seconds
+baseline_bge_small_1500,77,0.104,0.26,0.299,0.351,0.481,0.195,0.961,5.9
